@@ -22,6 +22,7 @@ LogView supports:
 - [x] limiting the number of log events stored in log view
 - [x] highlighting error/warning events (with customizable colors)
 - [x] custom highlighting of parts of log messages
+- [x] search highlighting across wrapped lines
 - [x] scrolling to event id
 - [x] scrolling to timestamp
 - [x] optional display of log event source and timestamp separately from main message
@@ -72,6 +73,27 @@ Match time tokens like 2021-03-05 or 12:23:44.332 and highlight them with "laven
 Match debug level as a separate word and highlight it as white on reddish color
 
     (?:\b(?P<white_lightsalmon>info|warning|error|trace|debug)\b) 
+
+## Search Highlighting
+
+Use a Go regular expression to highlight all non-overlapping matches in the displayed messages.
+The search background takes precedence over group, level and current event backgrounds.
+Foreground colors and header styles are preserved.
+
+```go
+view.SetSearchBgColor(tcell.ColorDarkCyan)
+if err := view.SetSearchPattern(`(?i)timeout|refused`); err != nil {
+    return err
+}
+```
+
+Search highlighting is enabled by default with no pattern. Changes take effect on the next draw,
+including events already in the view. Each visible event is matched as a whole, so a match can
+cross a line wrap. Use `regexp.QuoteMeta` for literal text. Invalid expressions leave the last
+valid pattern in place.
+
+Call `view.SetSearchHighlighting(false)` to hide matches and keep the pattern, or
+`view.SetSearchPattern("")` to clear it. Search is independent of `SetHighlighting`.
 
 ## LogVelocityView Widget
 
