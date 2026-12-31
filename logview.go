@@ -107,6 +107,10 @@ type LogView struct {
 	highlightingEnabled bool
 	highlightPattern    *regexp2.Regexp
 
+	searchHighlighting bool
+	searchPattern      *regexp.Regexp
+	searchBgColor      tcell.Color
+
 	highlightLevels bool
 	warningBgColor  tcell.Color
 	errorBgColor    tcell.Color
@@ -155,6 +159,8 @@ func NewLogView() *LogView {
 		wrap:                true,
 		following:           true,
 		highlightingEnabled: true,
+		searchHighlighting:  true,
+		searchBgColor:       tcell.ColorDarkCyan,
 		defaultStyle:        defaultStyle,
 		currentBgColor:      tcell.ColorDimGray,
 		warningBgColor:      tcell.ColorSaddleBrown,
@@ -541,8 +547,12 @@ func (lv *LogView) Draw(screen tcell.Screen) {
 	line := y
 
 	top := lv.top
+	var hits []bool
 	for top != nil && line < y+height {
-		lv.drawEvent(screen, x, line, top)
+		if top == lv.top || top.order <= 1 {
+			hits = lv.searchMatches(top)
+		}
+		lv.drawEvent(screen, x, line, top, hits)
 		line++
 		top = top.next
 	}
@@ -1152,7 +1162,7 @@ func (lv *LogView) rewrapLines() {
 }
 
 // drawEvent draws single event on a single line
-func (lv *LogView) drawEvent(screen tcell.Screen, x int, y int, event *logEventLine) {
+func (lv *LogView) drawEvent(screen tcell.Screen, x int, y int, event *logEventLine, hits []bool) {
 	if lv.showSource && lv.isHeaderPossible() {
 		if event.order <= 1 {
 			x = lv.printSource(screen, x, y, event) + 1
@@ -1169,9 +1179,9 @@ func (lv *LogView) drawEvent(screen tcell.Screen, x int, y int, event *logEventL
 	}
 
 	if lv.highlightingEnabled {
-		lv.printLogLine(screen, x, y, event)
+		lv.printLogLine(screen, x, y, event, hits)
 	} else {
-		lv.printLogLineNoHighlights(screen, x, y, event)
+		lv.printLogLineNoHighlights(screen, x, y, event, hits)
 	}
 }
 
@@ -1218,7 +1228,7 @@ func (lv *LogView) printSpecial(screen tcell.Screen, x int, y int, event *logEve
 	return x + len(ts) + 2
 }
 
-func (lv *LogView) printLogLine(screen tcell.Screen, x int, y int, event *logEventLine) {
+func (lv *LogView) printLogLine(screen tcell.Screen, x int, y int, event *logEventLine, hits []bool) {
 	// find first styled span for the event
 	spanIndex := 0
 	for spanIndex < len(event.styleSpans) {
@@ -1228,7 +1238,7 @@ func (lv *LogView) printLogLine(screen tcell.Screen, x int, y int, event *logEve
 		spanIndex++
 	}
 	if spanIndex == len(event.styleSpans) { // no colorization needed
-		lv.printLogLineNoHighlights(screen, x, y, event)
+		lv.printLogLineNoHighlights(screen, x, y, event, hits)
 		return
 	}
 	textPos := event.start
@@ -1239,7 +1249,7 @@ func (lv *LogView) printLogLine(screen tcell.Screen, x int, y int, event *logEve
 		if lv.highlightCurrent && event == lv.current { // overwrite bg color for current selected event
 			style = style.Background(lv.currentBgColor)
 		}
-		screen.SetCell(i, y, style, event.Runes[textPos])
+		screen.SetCell(i, y, lv.searchStyle(style, hits, textPos), event.Runes[textPos])
 		i++
 		textPos++
 		if textPos >= event.styleSpans[spanIndex].end {
@@ -1254,16 +1264,16 @@ func (lv *LogView) printLogLine(screen tcell.Screen, x int, y int, event *logEve
 
 }
 
-func (lv *LogView) printLogLineNoHighlights(screen tcell.Screen, x int, y int, event *logEventLine) {
+func (lv *LogView) printLogLineNoHighlights(screen tcell.Screen, x int, y int, event *logEventLine, hits []bool) {
 	i := x
 	style := lv.defaultStyle
 	if lv.highlightCurrent && event == lv.current { // overwrite bg color for current selected event
 		style = style.Background(lv.currentBgColor)
 	}
 	for pos := event.start; pos < event.end; pos++ {
-		screen.SetCell(i, y, style, event.Runes[pos])
+		screen.SetCell(i, y, lv.searchStyle(style, hits, pos), event.Runes[pos])
 		i++
-		if i >= lv.pageWidth {
+		if i >= x+lv.pageWidth {
 			break
 		}
 	}

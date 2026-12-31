@@ -92,5 +92,5 @@ func TestLogView_colorizeDraw(t *testing.T) {
 	}
 	lv.colorize(event)
 
-	lv.drawEvent(screen, 0, 0, event)
+	lv.drawEvent(screen, 0, 0, event, nil)
 }
